@@ -8,3 +8,5 @@
 - Grid vertex indices run along Y first: index = x * vertices_y + y.
 - Multi-input sockets (Join Geometry, Join Strings): `node(..., {0: a, 1: b})` overwrites. Link each one with `link()`. Join Strings joins in reverse link order.
 - Animated WebP frames are sub-rectangles. To inspect one frame: `magick in.webp -coalesce -delete 0-29 -delete 1--1 out.png`.
+- Simulation zones and the XPBD cloth asset only advance when frames are stepped with `frame_set`. `render_anim` now renders frame by frame for that reason (fixed 2026-12-15).
+- Socket names differ per node: Extrude Mesh, Mesh Bevel and Set Shade Smooth take "Mesh", Scale Elements and Set Position take "Geometry". The Noise Texture output is "Factor". Delete Geometry domain, Curve to Points mode and Menu Switch data_type are node properties.
