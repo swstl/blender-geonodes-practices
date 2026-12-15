@@ -1,0 +1,30 @@
+"""Ring of 48 bars driven by Sample Sound Frequencies on assets/chords.wav."""
+import os, sys, math
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import *
+N, FR, T0, GAIN = 48, 72, 1.0, float(os.environ.get("GAIN", 40))
+reset(frames=(1, FR))
+camera((0, -12, 12), (0, 0, 0.8), lens=40)
+ground(60, z=-0.01)
+obj = empty_mesh_object("Bars")
+t, gin, gout = gn(obj)
+si = t.interface.new_socket("Sound", in_out="INPUT", socket_type="NodeSocketSound")
+snd = bpy.data.sounds.load(os.path.join(ASSETS, "chords.wav"))
+getattr(obj.modifiers[0].properties.inputs, si.identifier).value = snd  # Blender 5.3: mod.properties.inputs.<id>.value
+circle = node(t, "Mesh Circle", {"Vertices": N, "Radius": 4.0})
+idx = out(node(t, "Index"), 0)
+# exponential bands: 60 Hz .. 8 kHz across the ring
+lo = fmath(t, "MULTIPLY", 60, fmath(t, "POWER", 2.0, fmath(t, "MULTIPLY", idx, 7.0 / N)))
+hi = fmath(t, "MULTIPLY", 60, fmath(t, "POWER", 2.0, fmath(t, "MULTIPLY", fmath(t, "ADD", idx, 1), 7.0 / N)))
+secs = fmath(t, "ADD", out(node(t, "Scene Time"), "Seconds"), T0)
+amp = out(node(t, "Sample Sound Frequencies", {"Sound": out(gin, 1), "Time": secs, "Low": lo, "High": hi}), "Amplitude")
+height = fmath(t, "ADD", fmath(t, "MULTIPLY", fmath(t, "MULTIPLY", fmath(t, "SQRT", amp), GAIN / 6), fmath(t, "MULTIPLY_ADD", idx, 4.0 / N, 1.0)), 0.15)
+bar = node(t, "Cube", {"Size": (0.4, 0.4, 1.0)})
+bt = node(t, "Transform Geometry", {"Geometry": out(bar), "Translation": (0, 0, 0.5)})
+sp = node(t, "Separate XYZ", {"Vector": out(node(t, "Position"))})
+rz = fmath(t, "ARCTAN2", out(sp, "Y"), out(sp, "X"))
+inst = node(t, "Instance on Points", {"Points": out(circle, "Mesh"), "Instance": out(bt), "Rotation": xyz(t, z=rz), "Scale": xyz(t, 1, 1, height)})
+st = node(t, "Store Named Attribute", {"Geometry": out(inst), "Name": "c", "Value": fmath(t, "DIVIDE", idx, N)}, data_type="FLOAT", domain="INSTANCE")
+mat = attr_material("Bar", "c", [(0, C["orange"]), (0.5, C["purple"]), (1, C["teal"])], 0.35, emission=0.15, attr_type="INSTANCER")
+finish(t, gout, set_material(t, out(st), mat))
+render_anim("audio-bars", samples=12)
