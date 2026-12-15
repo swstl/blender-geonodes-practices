@@ -6,6 +6,7 @@
 //   search  -> search phrases that find tutorials (each links to a YouTube search)
 //   hints   -> open one at a time, only when stuck
 //   stretch -> extra goal once the main goal works
+//   refs    -> optional [label, url] pairs: places where someone built it (Tier 9)
 // Node names were checked against Blender 5.3.1.
 
 const TIERS = [
@@ -923,6 +924,222 @@ const TIERS = [
       },
     ],
   },
+  {
+    id: "t9",
+    name: "Tier 9 · Boss projects ++",
+    blurb:
+      "Known algorithms from graphics and simulation research, rebuilt in Geometry Nodes. Someone has built each one in Geometry Nodes before (see 'See it done'), but no step-by-step tutorial exists. You study the algorithm itself and translate it into nodes. Plan days, not hours, for each one.",
+    concepts: ["Translating algorithms into nodes", "Grids as data", "Solvers & iterations", "Performance", "Debugging with the Viewer"],
+    exercises: [
+      {
+        id: "reaction-diffusion",
+        title: "Reaction-diffusion coral",
+        anim: true,
+        goal:
+          "A surface covered in organic Turing patterns (spots, stripes or maze-like coral) that grow out of noise over time. The pattern is then pushed outward, so it becomes real relief.",
+        learn: ["The Gray-Scott model", "A Laplacian with Blur Attribute", "Two attributes as simulation state", "Several solver steps per frame"],
+        nodes: ["Simulation Zone", "Repeat Zone", "Blur Attribute", "Store Named Attribute", "Named Attribute", "Math", "Random Value", "Set Position", "Normal"],
+        search: ["gray scott reaction diffusion explained", "blender geometry nodes reaction diffusion", "karl sims reaction diffusion"],
+        hints: [
+          "Two attributes per vertex: A (starts at 1 everywhere) and B (starts at 0; set to 1 where Random Value (Boolean, probability 0.03) is true).",
+          "Laplacian ≈ Blur Attribute(value, 1 iteration) − value. Blur is already a strong average, so scale the diffusion down: dA ≈ 0.45 and dB ≈ 0.22 (keep the 2:1 ratio).",
+          "Each step: A += dA·∇²A − A·B² + f·(1 − A) and B += dB·∇²B + A·B² − (k + f)·B, with f ≈ 0.055, k ≈ 0.062. Compute both new values from the OLD A and B (store them in temporary attributes, then copy them back). Run about 24 steps per frame with a Repeat Zone inside the Simulation Zone.",
+          "Relief: Set Position with an offset of B × height along Z (or along the Normal on a curved surface). Other f and k pairs give spots, stripes or mazes; Karl Sims' page has a map of them.",
+        ],
+        stretch: "Use the pattern as a mask: extrude only where B is high, or turn its isolines into curves.",
+        refs: [
+          ["Karl Sims: Reaction-Diffusion Tutorial", "https://www.karlsims.com/rd.html"],
+          ["Higgsas: GN Reaction Diffusion Solver", "https://higgsas.gumroad.com/l/rds"],
+        ],
+      },
+      {
+        id: "physarum",
+        title: "Slime mold network",
+        anim: true,
+        goal:
+          "Thousands of agents crawl over a plane, leave a trail and follow each other's trails. From that simple rule a glowing, vein-like transport network forms, like the slime mold Physarum polycephalum.",
+        learn: ["Agent-based simulation", "A grid as a 'trail map' that points read and write", "Diffusion and decay", "Sensors at angles"],
+        nodes: ["Simulation Zone", "Repeat Zone", "Grid", "Points", "Sample Nearest", "Sample Index", "Geometry Proximity", "Blur Attribute", "Vector Math", "Random Value", "Store Named Attribute", "Set Position"],
+        search: ["physarum simulation explained", "sage jenson physarum", "slime mold simulation agents trail map"],
+        hints: [
+          "Two state geometries: the agents (points with a heading angle) and a trail map (a Grid with a 'trail' attribute). Add the second Geometry item with the + on the Simulation Output (and on the Repeat zone, if you run several steps per frame).",
+          "Each step, every agent senses the trail at three spots about 0.4 units ahead, at −0.6, 0 and +0.6 rad (Sample Nearest on the grid, then Sample Index of 'trail'). Unless the centre is the strongest, turn by clamp((L − R) × 1.5, −1, 1) × 0.5 rad, add a random jitter of ±0.5 rad, and move forward. Without these numbers the agents collapse into a few thick lines.",
+          "Deposit: each grid vertex measures the distance to the nearest agent (Geometry Proximity, target Points) and adds (1 − distance ÷ cell size, clamped to 0..1) × 0.25 to its trail. Then diffuse with Blur Attribute and decay by multiplying by about 0.9.",
+          "Wrap the agents around at the edges (Vector Math Wrap) so the network fills the whole square. 12 000 agents on a 130 × 130 grid with 3 steps per frame already look good.",
+        ],
+        stretch: "Run it on a sphere or any mesh instead of a flat grid, or let the agents avoid an obstacle mask.",
+        refs: [
+          ["Sage Jenson: Physarum", "https://cargocollective.com/sagejenson/physarum"],
+          ["Blender Artists: Physarum Dystopia (Geometry Nodes)", "https://blenderartists.org/t/physarum-dystopia/1653704"],
+        ],
+      },
+      {
+        id: "erosion",
+        title: "Hydraulic erosion",
+        goal:
+          "A noise terrain that looks real. Thousands of raindrops run downhill, pick up sediment on steep parts and drop it where they slow down. Sharp gullies and smooth deposit fans form, like on real mountains.",
+        learn: ["Particles moving on a heightfield", "Gradients from neighbouring heights", "Writing per-droplet changes back to the terrain", "Why this is slow, and how to speed it up"],
+        nodes: ["Repeat Zone", "Grid", "Noise Texture", "Sample Nearest", "Sample Index", "Geometry Proximity", "Index", "Vector Math", "Blur Attribute", "Store Named Attribute", "Set Position"],
+        search: ["hydraulic erosion algorithm explained", "sebastian lague hydraulic erosion", "blender geometry nodes erosion simulation"],
+        hints: [
+          "Keep the terrain height in a named attribute while it runs (vertex Z stays 0; Set Position at the very end). Start many droplets at random positions, each carrying velocity, water and sediment. Give each a life of about 30 steps and then respawn it: blend with a 0/1 'fresh' value instead of a Switch.",
+          "Each step the droplet goes downhill: the direction is the terrain gradient under it (compare neighbour heights, or use the XY of the surface Normal). It speeds up, moves and loses a bit of water.",
+          "Capacity = max(height drop this step, 0.03) × speed × water × 0.6. Change = (sediment − capacity) × 0.2, clamped between −0.006 (erode) and +0.003 (deposit). Without the clamps the deposits pile up into spikes.",
+          "Writing back is the hard part. Store each droplet's change on the droplet; each terrain vertex reads the change of its nearest droplet (Sample Nearest → Sample Index), weighted by a brush 1 − distance ÷ (1.7 × cell size) from Geometry Proximity. Blur that change (3 iterations) before adding it to the height. Two state geometries (droplets and terrain) in one Repeat Zone of a few hundred steps work for a still.",
+        ],
+        stretch: "Add thermal erosion: material slides down wherever the slope is steeper than the angle of repose.",
+        refs: [
+          ["Job Talle: Simulating hydraulic erosion", "https://jobtalle.com/simulating_hydraulic_erosion.html"],
+          ["Sebastian Lague: Hydraulic Erosion", "https://sebastian.itch.io/hydraulic-erosion"],
+          ["Blender Artists: GN landscape with erosion simulation", "https://blenderartists.org/t/geometry-node-landscape-with-erosion-simulation/1537953"],
+        ],
+      },
+      {
+        id: "particle-fluid",
+        title: "Particle fluid (dam break)",
+        anim: true,
+        goal:
+          "A block of water particles in a glass box collapses and sloshes. It splashes up the far wall and settles, and the particles neither clump nor fly apart. A thin 2D slice is fine.",
+        learn: ["Position-based dynamics (predict, correct, update)", "Density from a grid instead of a neighbour list", "Substeps and stability", "Meshing particles"],
+        nodes: ["Simulation Zone", "Repeat Zone", "Points", "Rasterize Points", "Grid Gradient", "Sample Grid", "Index of Nearest", "Store Named Attribute", "Set Position", "Points to SDF Grid", "Grid to Mesh"],
+        search: ["position based fluids explained", "ten minute physics fluid simulation", "blender geometry nodes fluid simulation"],
+        hints: [
+          "PBD loop: save the old position, add gravity to the velocity and move, fix the positions with constraints, then velocity = (new − old) ÷ dt.",
+          "Index of Nearest gives only one neighbour, which is not enough for density. Splat the particles into a density grid with Rasterize Points (add a Density item) and read it back at each particle (Sample Grid). Pressure = max(density − rest density, 0). Splat that pressure into a second grid, take its Grid Gradient, and move each particle against it, from high toward low pressure. (Pushing down the plain density gradient fails: inside an evenly over-dense clump that gradient is zero.)",
+          "Repeat the push a few times per step (Repeat Zone) and cap each move, or the particles explode. Clamp the particles inside the box after every push, remove the velocity into the walls, and cap the speed, because velocity = move ÷ dt turns small pushes into large velocities.",
+          "Picture: Points to SDF Grid (radius about 1.2 × the particle spacing) → Grid to Mesh (Threshold 0) turns the particles into a water surface.",
+        ],
+        stretch: "Go 3D, add an obstacle the water flows around, and color the particles by speed (white foam).",
+        refs: [
+          ["Ten Minute Physics (Matthias Müller)", "https://matthias-research.github.io/pages/tenMinutePhysics/index.html"],
+          ["BlenderNation: 2D Fluid Simulation in Geometry Nodes", "https://www.blendernation.com/2023/02/24/2d-fluid-simulation-in-geometry-nodes/"],
+        ],
+      },
+      {
+        id: "rigid-spheres",
+        title: "Ball pit (rigid collisions)",
+        anim: true,
+        goal:
+          "Hundreds of spheres of different sizes pour into a bowl. They collide, roll and pile up, without passing through each other or through the bowl.",
+        learn: ["Collision detection and response", "Constraint solving in a Repeat Zone (XPBD style)", "Mesh colliders with Geometry Proximity", "Stability: substeps, damping, friction"],
+        nodes: ["Simulation Zone", "Repeat Zone", "Index of Nearest", "Evaluate at Index", "Geometry Proximity", "Store Named Attribute", "Vector Math", "Set Position", "Instance on Points"],
+        search: ["position based dynamics collisions", "xpbd rigid body explained", "blender geometry nodes collision simulation"],
+        hints: [
+          "Each sphere is a point with a radius and a velocity. Predict the positions with gravity, solve the collisions, then get the velocity from how far each point moved.",
+          "Sphere against sphere: Index of Nearest gives the closest neighbour, and Evaluate at Index reads its position and radius. If they overlap, push both apart by half the overlap. Repeat many times per frame so whole piles settle.",
+          "Sphere against bowl: Geometry Proximity to the bowl mesh (Sample Position = the sphere's position). If the distance is less than the radius, push the sphere out along (position − closest point). An open hemisphere shell works as the bowl. Run several substeps per frame (a Repeat Zone inside the Simulation Zone).",
+          "Friction: on contact, damp the part of the velocity that runs along the surface.",
+        ],
+        stretch: "Boxes instead of spheres: build each box from a few spheres and hold them together with distance constraints.",
+        refs: [
+          ["Blender devtalk: rigid body physics in Geometry Nodes", "https://devtalk.blender.org/t/experiment-rigid-body-physics-in-geometry-nodes/35428"],
+          ["Ten Minute Physics (Matthias Müller)", "https://matthias-research.github.io/pages/tenMinutePhysics/index.html"],
+        ],
+      },
+      {
+        id: "fracture",
+        title: "Voronoi fracture",
+        anim: true,
+        goal:
+          "An object shatters into convex chunks (Voronoi cells), which fall and tumble apart. The new inner faces get a different material, so the cuts read clearly.",
+        learn: ["Voronoi cells", "Per-cell cutting with For Each and booleans, or with SDF grids", "Tagging new faces for an inner material", "Simple per-chunk motion"],
+        nodes: ["Mesh to Volume", "Distribute Points in Volume", "For Each Geometry Element Zone", "Geometry Proximity", "Volume Cube", "Get Named Grid", "Grid to Mesh", "Mesh Boolean", "Set Material", "Rotate Instances"],
+        search: ["voronoi fracture algorithm", "blender geometry nodes voronoi fracture", "blender geometry nodes mesh fracturing"],
+        hints: [
+          "Scatter cell centres inside the object: Mesh to Volume (raise Interior Band Width so the volume is filled, not hollow) → Distribute Points in Volume. Density 5 on a 2.4 m cube gives about 13 cells.",
+          "A Voronoi cell is all the space that is closer to its centre than to any other centre. Per centre (For Each zone): start with the object and cut away the half-space beyond the bisector plane to each nearby centre.",
+          "SDF alternative (used for the picture): fill a Volume Cube with Density = max(object SDF, distance to this centre − distance to the nearest OTHER centre). That is negative only inside this centre's cell. Get Named Grid ('density') → Grid to Mesh (Threshold 0). The nearest other centre: Geometry Proximity on the centres with this one deleted.",
+          "Faces that did not exist on the original object are the cut faces: give them a stone or wood interior material.",
+        ],
+        stretch: "Start the break at an impact point: chunks near it fly first and fastest.",
+        refs: [
+          ["blender.org demo files: 'Mesh Fracturing' by Simon Thommes", "https://www.blender.org/download/demo-files/"],
+          ["Higgsas toolset manual (SDF and fracture nodes)", "https://higgsas-geo-nodes-manual.readthedocs.io/en/latest/"],
+        ],
+      },
+      {
+        id: "space-colonization",
+        title: "Space colonization tree",
+        goal:
+          "A tree that grows into a crown shape you choose. Its branches compete for space, fill the volume in a natural way and get thicker toward the trunk.",
+        learn: ["The space colonization algorithm (Runions et al. 2007)", "Attraction points, influence radius and kill distance", "Growing a node network in a Repeat Zone", "Branch thickness from the number of descendants"],
+        nodes: ["Repeat Zone", "Mesh to Volume", "Distribute Points in Volume", "Sample Nearest", "Sample Index", "Field Average", "Geometry Proximity", "Delete Geometry", "Join Geometry", "Points to Curves", "Set Curve Radius", "Curve to Mesh"],
+        search: ["space colonization algorithm trees", "runions space colonization", "procedural tree growth algorithm"],
+        hints: [
+          "Attraction points fill the crown: Mesh to Volume of an egg-shaped mesh (voxel size about 0.12), then Distribute Points in Volume. The tree starts as a short trunk of a few nodes.",
+          "Each iteration, Sample Nearest gives every attraction point its nearest node. Store that index as a 'group' attribute (−1 if beyond the influence radius) and the direction to the point as a vector. Give the tree nodes group = their own Index and direction 0. Join both point sets and use Field Average (Value = direction, Group ID = group): every node now holds the average pull. Delete the attraction points again, drop nodes with almost no pull, and move the rest by normalize(average) × step: those are the new nodes.",
+          "Delete attraction points that are closer than the kill distance to any node (Geometry Proximity → Delete Geometry).",
+          "Store each node's parent index. Draw each branch as a 2-point curve: duplicate every node into a point at the node and one at its parent (Sample Index at the parent index), with Curve Group ID = node index, then Points to Curves → Curve to Mesh (a Radius node into its Scale). Easy thickness: from the node's age (the iteration it was born in). Hard version: the pipe model (r³ = sum of the children's r³).",
+        ],
+        stretch: "Grow several trees from one point cloud, so they compete for the same space.",
+        refs: [
+          ["Space Colonization Tree Generator (Blender extension, Python)", "https://extensions.blender.org/add-ons/space-colonization-tree-generator/"],
+        ],
+      },
+      {
+        id: "wfc",
+        title: "Wave Function Collapse",
+        goal:
+          "A tile map (roads, rivers and grass, or a 3D building kit) where every tile fits its neighbours perfectly, generated from adjacency rules. Every seed gives a new valid layout.",
+        learn: ["Constraint solving", "'Still possible tiles' as a bit mask", "Entropy, collapse and propagation", "Long-running Repeat Zones"],
+        nodes: ["Repeat Zone", "Grid", "Bit Math", "Integer Math", "Field Min & Max", "Evaluate at Index", "Random Value", "Index Switch", "Instance on Points", "Store Named Attribute"],
+        search: ["wave function collapse explained", "wave function collapse algorithm tiles", "blender wave function collapse"],
+        hints: [
+          "Every cell stores a bit mask of the tiles that are still possible (all bits set at the start). Entropy = the number of set bits.",
+          "Each iteration: find the undecided cell with the lowest entropy (Field Min & Max, plus a little noise to break ties). Pick one of its possible tiles at random and clear the other bits.",
+          "Propagate: each cell ANDs its mask with what its 4 neighbours still allow (Evaluate at Index on the neighbours + a lookup of allowed tiles per side). Repeat the propagation a few times after each collapse.",
+          "Easier first version (the one in the picture): store each cell's road edges as bits (E=1, N=2, W=4, S=8) and fill one cell per Repeat iteration (Index = Iteration). A cell's W bit must equal its left neighbour's E bit, and its S bit its lower neighbour's N bit (Grid index = x × N + y, so left = index − N and below = index − 1). Free edges get random bits, and the border gets 0. Then upgrade it to real WFC.",
+        ],
+        stretch: "Go 3D with a modular building kit, or add tile weights so grass is more common than crossroads.",
+        refs: [
+          ["Maxim Gumin: WaveFunctionCollapse (the original)", "https://github.com/mxgmn/WaveFunctionCollapse"],
+          ["WFC 3D Generator (Blender extension)", "https://extensions.blender.org/add-ons/wfc-3d-generator/"],
+        ],
+      },
+      {
+        id: "path-tracer",
+        title: "Ray tracer in Geometry Nodes",
+        goal:
+          "Render an image without a render engine. A grid of 'pixels' shoots rays into the scene with Raycast and gets shading, shadows and a mirror sphere. It stores the colors on itself, so the pixel grid is the picture.",
+        learn: ["Camera rays from a pixel grid", "Raycast for hits, shadows and reflections", "Bounces in a Repeat Zone", "Progressive sampling in a Simulation Zone"],
+        nodes: ["Grid", "Object Info", "Active Camera", "Raycast", "Vector Math", "Repeat Zone", "Simulation Zone", "Random Value", "Store Named Attribute", "Instance on Points"],
+        search: ["ray tracing in one weekend", "how ray tracing works", "blender geometry nodes raycast"],
+        hints: [
+          "Pixels: a Grid with one vertex per pixel. Use each point's XY as image coordinates: ray direction = normalize(forward + right × x × k + up × y × k). Keep the ray state (position, direction, throughput, accumulated color) as named attributes on the pixel points.",
+          "Raycast against the scene geometry (Join Geometry of the objects). Its Attribute input reads one attribute of the hit surface (for example a stored 'col'), so set its data type to match; use one more Raycast per extra attribute. Lambert shading = max(0, Hit Normal · light direction). A second Raycast from the hit point toward the light gives the shadow.",
+          "Reflections: in a Repeat Zone, update the ray attributes at each hit: reflect the direction (Vector Math Reflect) and multiply the throughput by the surface color. 3 bounces are plenty. Show the result as instanced quads colored by the stored color.",
+          "Soft shadows and anti-aliasing: jitter the rays with Random Value and average the frames in a Simulation Zone.",
+        ],
+        stretch: "Add refraction (a glass sphere) and depth of field.",
+        refs: [
+          ["Blender Artists: Creating a Ray Tracer in Geometry Nodes", "https://blenderartists.org/t/creating-a-ray-tracer-in-geometry-nodes/1568870"],
+          ["Ray Tracing in One Weekend (book series)", "https://raytracing.github.io/"],
+        ],
+      },
+      {
+        id: "snake-game",
+        title: "Playable Snake",
+        anim: true,
+        goal:
+          "Snake that you play in the viewport while the timeline runs. Steer by moving an Empty, eat food, grow, and the game restarts when you bite yourself. The score floats above the board.",
+        learn: ["Game state in a Simulation Zone", "Discrete time steps", "Input from objects", "Collision checks and resets"],
+        nodes: ["Simulation Zone", "Object Info", "Grid", "Points", "Index", "Evaluate at Index", "Compare", "Switch", "Random Value", "Instance on Points", "Value to String", "String to Curves"],
+        search: ["blender geometry nodes snake game", "blender simulation nodes game", "snake game logic explained"],
+        hints: [
+          "State: the snake as points (head = index 0), a direction, the food position and a score.",
+          "Move one cell every N frames: each segment takes the position of the segment in front of it (Evaluate at Index with Index − 1), and the head moves one cell in the current direction. Read the head and tail with Sample Index (Index 0 and Domain Size − 1).",
+          "Input: compare the Empty's location with the head (Object Info) and pick the direction along the axis with the larger distance. If that would be a 180° reversal, turn 90° toward the target's other axis instead.",
+          "Food: when the head reaches the food, join one extra point at the old tail position and move the food to a random free cell. Watch the Join Geometry order, so the new point does not become index 0 (the head). Any segment on the head's cell → reset.",
+        ],
+        stretch: "Two players, or a Pong game with two paddles.",
+        refs: [
+          ["Snake Game (Playable), Geometry Nodes (free .blend)", "https://samilmansur.gumroad.com/l/snake-game-geonodes"],
+          ["BlenderNation: Interactive Games With Geometry Nodes Simulation", "https://www.blendernation.com/2022/12/16/interactive-games-with-geometry-nodes-simulation/"],
+          ["Blender Artists: Snake game (geo nodes)", "https://blenderartists.org/t/snake-game-geo-nodes/1655885"],
+        ],
+      },
+    ],
+  },
 ];
 
 // What Geometry Nodes can do, as a map of the whole field, with a pointer to the tiers that cover each part.
@@ -939,4 +1156,5 @@ const CAPABILITIES = [
   ["Tools & gizmos", "Build your own edit-mode operators and viewport handles.", "T6"],
   ["Data & I/O", "Read CSV, OBJ, PLY, STL, text, images and sound. Make text and labels.", "T6"],
   ["Advanced data flow", "Closures, bundles and lists, for clean, reusable node systems.", "T7"],
+  ["Algorithms from research", "Reaction-diffusion, erosion, slime molds, WFC, fluids, ray tracing: known algorithms rebuilt in nodes.", "T9"],
 ];

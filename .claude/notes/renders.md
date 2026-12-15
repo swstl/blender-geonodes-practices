@@ -10,3 +10,4 @@
 - Animated WebP frames are sub-rectangles. To inspect one frame: `magick in.webp -coalesce -delete 0-29 -delete 1--1 out.png`.
 - Simulation zones and the XPBD cloth asset only advance when frames are stepped with `frame_set`. `render_anim` now renders frame by frame for that reason (fixed 2026-12-15).
 - Socket names differ per node: Extrude Mesh, Mesh Bevel and Set Shade Smooth take "Mesh", Scale Elements and Set Position take "Geometry". The Noise Texture output is "Factor". Delete Geometry domain, Curve to Points mode and Menu Switch data_type are node properties.
+- Zone API: Repeat Input socket 0 is Iterations (Geometry is 1), so link by name. For Each extra inputs are created on the OUTPUT node (`input_items.new`). Rasterize Points needs `rasterize_items.new("Density")` (name only). Sample Grid's data_type is 'VECTOR', not 'FLOAT_VECTOR'.
